@@ -79,7 +79,18 @@ export function useEmployeeOptions() {
 }
 
 export function useServices() {
-  return useQuery({ queryKey: ['services'], queryFn: () => api.get<Page<any>>('/services', { pageSize: 500 }), staleTime: 60_000 });
+  return useQuery({ queryKey: ['services'], queryFn: () => api.get<Page<any>>('/services', { pageSize: 500 }), staleTime: 15_000, refetchInterval: 30_000 });
+}
+
+export function useServiceCategories() {
+  const { data } = useServices();
+  const categories = new Map<string, string>();
+  for (const service of data?.items ?? []) {
+    const category = typeof service.category === 'string' ? service.category.trim() : '';
+    const key = category.toLocaleLowerCase();
+    if (category && !categories.has(key)) categories.set(key, category);
+  }
+  return [...categories.values()].sort((a, b) => a.localeCompare(b));
 }
 
 export function useColleges() {

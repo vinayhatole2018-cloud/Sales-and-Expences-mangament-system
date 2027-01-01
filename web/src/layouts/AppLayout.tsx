@@ -36,10 +36,10 @@ import {
   Presentation,
   type LucideIcon,
 } from 'lucide-react';
-import type { Permission } from '@pbms/shared';
+import { SERVICE_CATEGORIES, type Permission } from '@pbms/shared';
 import { useAuth } from '../lib/auth';
 import { api } from '../lib/api';
-import { useDebounced, useSettings } from '../lib/hooks';
+import { useDebounced, useServiceCategories, useSettings } from '../lib/hooks';
 import { initials, timeAgo } from '../lib/format';
 import { Badge } from '../components/ui';
 
@@ -48,6 +48,7 @@ interface NavItem {
   label: string;
   icon: LucideIcon;
   perms?: Permission[];
+  category?: string;
 }
 interface NavGroup {
   label?: string;
@@ -109,7 +110,22 @@ const NAV: NavGroup[] = [
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { can } = useAuth();
+  const location = useLocation();
   const { data: settings } = useSettings();
+  const categories = useServiceCategories();
+  const customCategoryItems: NavItem[] = categories
+    .filter((category) => !(SERVICE_CATEGORIES as readonly string[]).some((builtIn) => builtIn.toLocaleLowerCase() === category.toLocaleLowerCase()))
+    .map((category) => ({
+      to: `/sales?category=${encodeURIComponent(category)}`,
+      label: category,
+      icon: Tags,
+      category,
+    }));
+  const groups = NAV.map((group) =>
+    group.label === 'Publications' && customCategoryItems.length
+      ? { ...group, items: [...group.items, ...customCategoryItems] }
+      : group,
+  );
   return (
     <div className="flex h-full flex-col bg-slate-900 text-slate-300">
       <Link to="/" onClick={onNavigate} className="flex items-center gap-2.5 px-4 py-4">
@@ -120,7 +136,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       </Link>
       <nav className="flex-1 space-y-4 overflow-y-auto px-2 pb-6">
-        {NAV.map((g, i) => {
+        {groups.map((g, i) => {
           const items = g.items.filter((it) => !it.perms || can(...it.perms));
           if (!items.length) return null;
           return (
@@ -131,11 +147,21 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                   <li key={it.to}>
                     <NavLink
                       to={it.to}
-                      end={it.to === '/' || it.to === '/reports'}
+                      end={it.to === '/' || it.to === '/reports' || it.to === '/services'}
                       onClick={onNavigate}
-                      className={({ isActive }) =>
-                        clsx('flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition', isActive ? 'bg-slate-800 font-medium text-white' : 'hover:bg-slate-800/60 hover:text-white')
-                      }
+                      className={({ isActive }) => {
+                        const selectedCategory = it.category && location.pathname === '/sales'
+                          ? new URLSearchParams(location.search).get('category') === it.category
+                          : undefined;
+                        const selectedCatalog = it.to === '/services' && location.pathname === '/services'
+                          ? !new URLSearchParams(location.search).has('category')
+                          : undefined;
+                        const selectedSales = it.to === '/sales' && location.pathname === '/sales'
+                          ? !new URLSearchParams(location.search).has('category')
+                          : undefined;
+                        const active = selectedCategory ?? selectedCatalog ?? selectedSales ?? isActive;
+                        return clsx('flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition', active ? 'bg-slate-800 font-medium text-white' : 'hover:bg-slate-800/60 hover:text-white');
+                      }}
                     >
                       <it.icon className="size-4 shrink-0" />
                       {it.label}

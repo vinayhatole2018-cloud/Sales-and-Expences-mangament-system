@@ -1,10 +1,10 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { AlarmClock, ArrowRight, CalendarClock, CheckCircle2, IndianRupee, Plus, Receipt, ShoppingCart, TrendingUp, UserPlus, Users, Wallet, XCircle } from 'lucide-react';
-import { SERVICE_CATEGORIES, formatDateDisplay, resolvePreset } from '@pbms/shared';
+import { formatDateDisplay, resolvePreset } from '@pbms/shared';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { useListState } from '../lib/hooks';
+import { useListState, useServiceCategories } from '../lib/hooks';
 import { date, money, money0 } from '../lib/format';
 import { Badge, Card, ErrorBox, LinkButton, PageHeader, Spinner, StatCard } from '../components/ui';
 import { DataTable } from '../components/DataTable';
@@ -21,6 +21,7 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const month = resolvePreset('this_month');
   const { params, set } = useListState({ from: month.from, to: month.to });
+  const categories = useServiceCategories();
   const { data: d, isLoading, error } = useQuery({
     queryKey: ['dashboard', params],
     queryFn: () => api.get('/dashboard', params),
@@ -105,7 +106,7 @@ export default function Dashboard() {
             <FilterBar>
               <DateRangeFilter from={params.from} to={params.to} onChange={(r) => set(r)} />
               <EmployeeFilter value={params.employeeId ?? ''} onChange={(v) => set({ employeeId: v })} />
-              <FilterSelect label="Service" value={params.category ?? ''} onChange={(v) => set({ category: v })} options={SERVICE_CATEGORIES} />
+              <FilterSelect label="Service" value={params.category ?? ''} onChange={(v) => set({ category: v })} options={categories} />
             </FilterBar>
           </Card>
 

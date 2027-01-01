@@ -171,6 +171,7 @@ async function buildItems(def: ModuleDef, data: Record<string, unknown>, service
       serviceName: service?.name ?? def.singular,
       category: def.category as ItemInput['category'],
       description: title.slice(0, 300),
+      pricingEnabled: service?.pricingEnabled !== false,
       quantity,
       unitPrice: isQty ? Number(data.price) || 0 : total,
       discount: 0,

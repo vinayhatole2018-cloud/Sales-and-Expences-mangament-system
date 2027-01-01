@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { SERVICE_CATEGORIES, resolvePreset } from '@pbms/shared';
+import { resolvePreset } from '@pbms/shared';
 import { api } from '../lib/api';
-import { useListState } from '../lib/hooks';
+import { useListState, useServiceCategories } from '../lib/hooks';
 import { money } from '../lib/format';
 import { Card, ErrorBox, PageHeader, Spinner, StatCard } from '../components/ui';
 import { DateRangeFilter, EmployeeFilter, FilterBar, FilterSelect } from '../components/Filters';
@@ -11,6 +11,7 @@ import { ExportButtons } from '../components/ExportButtons';
 export default function Analytics() {
   const year = resolvePreset('this_year');
   const { params, set } = useListState({ from: year.from, to: year.to });
+  const categories = useServiceCategories();
   const query = { from: params.from || '2000-01-01', to: params.to, employeeId: params.employeeId, category: params.category };
   const { data, isLoading, error } = useQuery({ queryKey: ['analytics', query], queryFn: () => api.get('/dashboard/analytics', query) });
   const t = data?.totals;
@@ -22,7 +23,7 @@ export default function Analytics() {
         <FilterBar>
           <DateRangeFilter from={params.from ?? ''} to={params.to ?? ''} onChange={(r) => set(r)} />
           <EmployeeFilter value={params.employeeId ?? ''} onChange={(v) => set({ employeeId: v })} />
-          <FilterSelect label="Service" value={params.category ?? ''} onChange={(v) => set({ category: v })} options={SERVICE_CATEGORIES} />
+          <FilterSelect label="Service" value={params.category ?? ''} onChange={(v) => set({ category: v })} options={categories} />
         </FilterBar>
       </Card>
       {error && <ErrorBox message={(error as Error).message} />}

@@ -13,7 +13,7 @@ import { AttachmentsPanel, AuditTrail, EmployeeSelect, PaymentModal, ReasonField
 import { OrderItemsEditor, fromOrderItems, toPayload, type ItemRow } from '../components/OrderItemsEditor';
 
 function EditOrderModal({ order, open, onClose }: { order: any; open: boolean; onClose: () => void }) {
-  const { can } = useAuth();
+  const { can, profile } = useAuth();
   const { data: settings } = useSettings();
   const [f, setF] = useState({ status: '', priority: '', expectedDate: '', notes: '', employeeId: '' });
   const [items, setItems] = useState<ItemRow[]>([]);
@@ -56,7 +56,7 @@ function EditOrderModal({ order, open, onClose }: { order: any; open: boolean; o
           </Select>
         </Field>
         <Field label="Expected completion"><Input type="date" value={f.expectedDate} onChange={(e) => setF({ ...f, expectedDate: e.target.value })} /></Field>
-        {can('orders.view_all') && <Field label="Assigned employee"><EmployeeSelect value={f.employeeId} onChange={(v) => setF({ ...f, employeeId: v })} /></Field>}
+        {can('orders.assign_all') && <Field label="Assigned employee"><EmployeeSelect value={f.employeeId} onChange={(v) => setF({ ...f, employeeId: v })} /></Field>}
         <Field label="Notes" className="sm:col-span-4"><Textarea value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
       </div>
       {can('orders.edit_amount') && !order.module && (
@@ -77,7 +77,7 @@ function EditOrderModal({ order, open, onClose }: { order: any; open: boolean; o
 export default function OrderDetail() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
-  const { can } = useAuth();
+  const { can, profile } = useAuth();
   const confirm = useConfirm();
   const [tab, setTab] = useState<'payments' | 'ledger' | 'files' | 'history'>('payments');
   const [pay, setPay] = useState<'pay' | 'refund' | null>(null);
@@ -93,6 +93,8 @@ export default function OrderDetail() {
   if (isLoading) return <Spinner />;
   if (error) return <ErrorBox message={(error as Error).message} />;
   const { order: o, payments, transactions } = data;
+  const canEditThisOrder = can('orders.edit_all') || o.employeeId === profile?.id || o.createdBy === profile?.id;
+  const canPayThisOrder = can('payments.view_all') || o.employeeId === profile?.id || o.createdBy === profile?.id;
   const mod = o.module ? MODULES[o.module as ModuleKey] : null;
   const closed = o.deleted;
 
@@ -115,7 +117,7 @@ export default function OrderDetail() {
         }
         actions={
           <>
-            {!closed && o.balance > 0 && can('payments.create') && (
+            {!closed && o.balance > 0 && can('payments.create') && canPayThisOrder && (
               <Button variant="success" icon={<Wallet className="size-4" />} onClick={() => setPay('pay')}>Record payment</Button>
             )}
             {!closed && o.status !== 'Cancelled' && (
@@ -123,7 +125,7 @@ export default function OrderDetail() {
                 {o.invoiceId ? 'Invoice' : 'Generate invoice'}
               </Button>
             )}
-            {!closed && can('orders.edit') && <Button variant="secondary" icon={<Pencil className="size-4" />} onClick={() => setEdit(true)}>Edit</Button>}
+            {!closed && can('orders.edit') && canEditThisOrder && <Button variant="secondary" icon={<Pencil className="size-4" />} onClick={() => setEdit(true)}>Edit</Button>}
           </>
         }
       />
@@ -157,10 +159,10 @@ export default function OrderDetail() {
           <Card title="Actions">
             <div className="flex flex-col gap-2">
               <Button variant="secondary" icon={<Printer className="size-4" />} onClick={openInvoice} disabled={closed || o.status === 'Cancelled'}>Print / download invoice</Button>
-              {!closed && o.paidAmount > 0 && can('payments.create') && (
+              {!closed && o.paidAmount > 0 && can('payments.create') && canPayThisOrder && (
                 <Button variant="secondary" icon={<Undo2 className="size-4" />} onClick={() => setPay('refund')}>Record refund</Button>
               )}
-              {!closed && o.status !== 'Cancelled' && can('orders.edit') && (
+              {!closed && o.status !== 'Cancelled' && can('orders.edit') && canEditThisOrder && (
                 <Button
                   variant="secondary"
                   icon={<Ban className="size-4" />}

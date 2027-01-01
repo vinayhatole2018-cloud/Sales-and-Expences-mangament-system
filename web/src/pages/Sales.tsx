@@ -1,9 +1,9 @@
 import { useNavigate } from 'react-router-dom';
 import { Download, Plus } from 'lucide-react';
-import { PAYMENT_STATUSES, SERVICE_CATEGORIES } from '@pbms/shared';
+import { PAYMENT_STATUSES } from '@pbms/shared';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { useList, useListState, useSettings } from '../lib/hooks';
+import { useList, useListState, useServiceCategories, useSettings } from '../lib/hooks';
 import { date, money } from '../lib/format';
 import { Badge, Button, Card, LinkButton, PageHeader, StatCard } from '../components/ui';
 import { DataTable, Pagination } from '../components/DataTable';
@@ -14,22 +14,24 @@ export default function Sales() {
   const { can } = useAuth();
   const { data: settings } = useSettings();
   const { params, set } = useListState({ page: '1', pageSize: '25', sort: 'createdAt', dir: 'desc' });
+  const categories = useServiceCategories();
   const { data, isLoading } = useList('sales', '/sales', params);
   const t = data?.totals ?? {};
+  const selectedCategory = params.category;
 
   return (
     <>
       <PageHeader
-        title="Sales"
-        subtitle="Every order creates a sale record. Amounts update automatically as payments come in."
+        title={selectedCategory ? `${selectedCategory} sales` : 'Sales'}
+        subtitle={selectedCategory ? `Sales and orders recorded under ${selectedCategory}.` : 'Every order creates a sale record. Amounts update automatically as payments come in.'}
         actions={
           <>
-            {can('reports.export') && (
-              <Button variant="secondary" icon={<Download className="size-4" />} onClick={() => api.download('/reports/daily-sales/export', { format: 'xlsx', from: params.from || '2000-01-01', to: params.to, employeeId: params.employeeId, category: params.category })}>
-                Export
+            {can('sales.export') && (
+              <Button variant="secondary" icon={<Download className="size-4" />} onClick={() => api.download('/sales/export', { from: params.from || '2000-01-01', to: params.to, employeeId: params.employeeId, category: params.category, paymentStatus: params.paymentStatus, paymentMode: params.paymentMode })}>
+                Export CSV
               </Button>
             )}
-            {can('orders.create') && <LinkButton to="/orders/new" variant="primary" icon={<Plus className="size-4" />}>Record sale</LinkButton>}
+            {can('orders.create') && <LinkButton to={`/orders/new${selectedCategory ? `?category=${encodeURIComponent(selectedCategory)}` : ''}`} variant="primary" icon={<Plus className="size-4" />}>Record sale</LinkButton>}
           </>
         }
       />
@@ -43,7 +45,7 @@ export default function Sales() {
         <FilterBar>
           <SearchBox value={params.search ?? ''} onChange={(v) => set({ search: v })} placeholder="Sale / order ID, customer, txn no…" />
           <DateRangeFilter from={params.from ?? ''} to={params.to ?? ''} onChange={(r) => set(r)} />
-          <FilterSelect label="Service" value={params.category ?? ''} onChange={(v) => set({ category: v })} options={SERVICE_CATEGORIES} />
+          <FilterSelect label="Service" value={params.category ?? ''} onChange={(v) => set({ category: v })} options={categories} />
           <FilterSelect label="Payment status" value={params.paymentStatus ?? ''} onChange={(v) => set({ paymentStatus: v })} options={PAYMENT_STATUSES} />
           <FilterSelect label="Payment mode" value={params.paymentMode ?? ''} onChange={(v) => set({ paymentMode: v })} options={settings?.paymentModes ?? []} />
           <EmployeeFilter value={params.employeeId ?? ''} onChange={(v) => set({ employeeId: v })} />

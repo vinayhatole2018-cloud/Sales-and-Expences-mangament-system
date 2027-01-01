@@ -5,7 +5,7 @@ import { COL } from '../firebase';
 import { requirePerm } from '../middleware/auth';
 import { can } from '../lib/context';
 import { forbidden, notFound } from '../lib/errors';
-import { fetchAll, fetchDoc, listResponse } from '../lib/list';
+import { fetchAll, fetchDoc, listResponse, nowIso } from '../lib/list';
 import { listQuery, zRequiredText } from '../lib/validation';
 import {
   assertViewOrder,
@@ -21,6 +21,9 @@ import {
   voidPayment,
 } from '../services/orders';
 import { generateInvoice } from '../services/invoices';
+import { audit } from '../lib/audit';
+import { toCsv } from '../reports/exporters';
+import type { ReportData } from '../reports/types';
 
 // ---------------------------------------------------------------- orders ---
 
@@ -106,6 +109,59 @@ ordersRouter.post('/:id/invoice', async (req, res) => {
 // ----------------------------------------------------------------- sales ---
 
 export const salesRouter = Router();
+
+salesRouter.get('/export', requirePerm('sales.export'), async (req, res) => {
+  const q = listQuery.parse(req.query);
+  const f = z
+    .object({ employeeId: z.string().optional(), category: z.string().optional(), paymentStatus: z.string().optional(), paymentMode: z.string().optional() })
+    .parse(req.query);
+  const sales = (await fetchAll(COL.sales, { dateField: 'date', from: q.from, to: q.to })).filter(
+    (sale) =>
+      !sale.deleted &&
+      (!f.employeeId || sale.employeeId === f.employeeId) &&
+      (!f.category || sale.category === f.category) &&
+      (!f.paymentStatus || sale.paymentStatus === f.paymentStatus) &&
+      (!f.paymentMode || sale.paymentMode === f.paymentMode),
+  );
+  const report: ReportData = {
+    key: 'sales',
+    title: 'Sales',
+    subtitle: `${sales.length} sales`,
+    period: { from: q.from ?? '', to: q.to ?? '' },
+    generatedAt: nowIso(),
+    generatedBy: req.ctx.user.name,
+    summary: [],
+    columns: [
+      { key: 'saleNo', label: 'Sale No' },
+      { key: 'orderNo', label: 'Order No' },
+      { key: 'date', label: 'Date' },
+      { key: 'customerName', label: 'Customer' },
+      { key: 'customerMobile', label: 'Mobile' },
+      { key: 'serviceName', label: 'Services' },
+      { key: 'category', label: 'Category' },
+      { key: 'employeeName', label: 'Employee' },
+      { key: 'quantity', label: 'Quantity', kind: 'number' },
+      { key: 'billedAmount', label: 'Total', kind: 'money' },
+      { key: 'discount', label: 'Discount', kind: 'money' },
+      { key: 'paidAmount', label: 'Paid', kind: 'money' },
+      { key: 'balance', label: 'Balance', kind: 'money' },
+      { key: 'paymentStatus', label: 'Payment Status' },
+      { key: 'paymentMode', label: 'Payment Mode' },
+      { key: 'txnNumber', label: 'Transaction No' },
+    ],
+    rows: sales,
+  };
+  await audit(req.ctx, {
+    action: 'export',
+    module: 'sales',
+    recordId: report.key,
+    recordLabel: report.title,
+    message: `${req.ctx.user.name} exported ${report.subtitle} as CSV.`,
+  });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="sales.csv"');
+  res.send(toCsv(report));
+});
 
 salesRouter.get('/', async (req, res) => {
   const q = listQuery.parse(req.query);

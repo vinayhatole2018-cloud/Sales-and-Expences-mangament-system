@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { REPORT_TYPES, SERVICE_CATEGORIES, APPROVAL_STATUSES, TRANSACTION_TYPES, ORDER_STATUSES, resolvePreset } from '@pbms/shared';
+import { REPORT_TYPES, APPROVAL_STATUSES, TRANSACTION_TYPES, ORDER_STATUSES, resolvePreset } from '@pbms/shared';
 import { api } from '../lib/api';
-import { useListState, useSettings } from '../lib/hooks';
+import { useListState, useServiceCategories, useSettings } from '../lib/hooks';
 import { date, money } from '../lib/format';
 import { Card, ErrorBox, PageHeader, StatCard } from '../components/ui';
 import { DataTable, type Column } from '../components/DataTable';
@@ -28,6 +28,7 @@ export default function ReportCenter() {
   const month = resolvePreset('this_month');
   const { params, set } = useListState({ report: 'monthly-sales', from: month.from, to: month.to });
   const { data: settings } = useSettings();
+  const categories = useServiceCategories();
   const report = params.report;
   const query = { from: params.from || '2000-01-01', to: params.to, employeeId: params.employeeId, category: params.category, paymentMode: params.paymentMode, status: params.status, type: params.type };
   const { data, isLoading, error } = useQuery({ queryKey: ['report', report, query], queryFn: () => api.get(`/reports/${report}`, query) });
@@ -64,7 +65,7 @@ export default function ReportCenter() {
             <FilterBar>
               <DateRangeFilter from={params.from ?? ''} to={params.to ?? ''} onChange={(r) => set(r)} />
               <EmployeeFilter value={params.employeeId ?? ''} onChange={(v) => set({ employeeId: v })} />
-              <FilterSelect label="Service" value={params.category ?? ''} onChange={(v) => set({ category: v })} options={SERVICE_CATEGORIES} />
+              <FilterSelect label="Service" value={params.category ?? ''} onChange={(v) => set({ category: v })} options={categories} />
               <FilterSelect label="Payment mode" value={params.paymentMode ?? ''} onChange={(v) => set({ paymentMode: v })} options={settings?.paymentModes ?? []} />
               {STATUS_OPTIONS[report] && <FilterSelect label="Status" value={params.status ?? ''} onChange={(v) => set({ status: v })} options={STATUS_OPTIONS[report]} />}
               {report === 'transactions' && <FilterSelect label="Type" value={params.type ?? ''} onChange={(v) => set({ type: v })} options={TRANSACTION_TYPES} />}

@@ -10,6 +10,7 @@ import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { todayYMD, round2 } from '@pbms/shared';
 import { createApp } from '../app';
+import { migrateRolePermissions } from '../seed/bootstrap';
 import { OWNER, SEED_PASSWORD } from '../seed/seed-data';
 
 let server: Server;
@@ -41,6 +42,7 @@ before(async () => {
   server = createApp().listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
+  await migrateRolePermissions();
   tokens.owner = await signIn(OWNER.email);
   tokens.priya = await signIn('priya@pbms.test');
   tokens.rahul = await signIn('rahul@pbms.test');
@@ -70,6 +72,8 @@ describe('authentication and roles', () => {
     assert.equal(r.status, 200);
     assert.equal(r.data.role, 'employee');
     assert.ok(r.data.permissions.includes('payments.create'));
+    assert.ok(r.data.permissions.includes('orders.view_all'));
+    assert.ok(r.data.permissions.includes('sales.export'));
     assert.ok(!r.data.permissions.includes('payments.void'));
   });
   it('blocks employees from admin areas', async () => {
@@ -78,12 +82,37 @@ describe('authentication and roles', () => {
     assert.equal((await call('rahul', 'PUT', '/settings', {})).status, 403);
     assert.equal((await call('priya', 'PUT', '/settings', {})).status, 403);
   });
-  it('limits employees to their own orders', async () => {
+  it('lets employees view and edit orders without recording payments on another employee’s order', async () => {
     const theirs = await newOrder('pooja', 1000);
     const r = await call('rahul', 'GET', `/orders/${theirs.order.id}`);
-    assert.equal(r.status, 403);
+    assert.equal(r.status, 200);
     const list = await call('rahul', 'GET', '/orders?pageSize=500');
-    assert.ok(list.data.items.every((o: any) => o.employeeId === list.data.items[0].employeeId));
+    assert.ok(list.data.items.some((o: any) => o.id === theirs.order.id));
+    assert.equal((await call('rahul', 'PUT', `/orders/${theirs.order.id}`, { notes: 'Edited by another employee' })).status, 200);
+    assert.equal((await call('rahul', 'POST', '/payments', { orderId: theirs.order.id, amount: 1, date: todayYMD(), mode: 'Cash' })).status, 403);
+  });
+
+  it('lets employees browse services and export company sales without service-manager access', async () => {
+    const catalogue = await call('rahul', 'GET', '/services?pageSize=500');
+    assert.equal(catalogue.status, 200);
+    assert.equal((await call('rahul', 'GET', '/services/export')).status, 403);
+    const exportCsv = await call('rahul', 'GET', '/sales/export?from=2000-01-01');
+    assert.equal(exportCsv.status, 200);
+    assert.match(exportCsv.type, /text\/csv/);
+  });
+
+  it('warns when a customer submits an exact same-day service order again', async () => {
+    const stamp = Date.now();
+    const orderInput = {
+      newCustomer: { name: `Duplicate check ${stamp}`, mobile: `7${String(stamp).slice(-9)}` },
+      items: [{ serviceName: 'Duplicate-check service', category: 'Other', quantity: 1, unitPrice: 125 }],
+      orderDate: todayYMD(),
+    };
+    const first = await call('rahul', 'POST', '/orders', orderInput);
+    assert.equal(first.status, 201, JSON.stringify(first.data));
+    const second = await call('pooja', 'POST', '/orders', orderInput);
+    assert.equal(second.status, 201, JSON.stringify(second.data));
+    assert.deepEqual(second.data.possibleDuplicates.map((o: any) => o.orderNo), [first.data.order.orderNo]);
   });
 });
 
@@ -191,6 +220,98 @@ describe('expense workflow', () => {
     const e = await call('priya', 'POST', '/expenses', { date: todayYMD(), category: 'Travel', description: 'Own', amount: 100, mode: 'Cash' });
     const r = await call('priya', 'PUT', `/expenses/${e.data.id}/approve`, { decision: 'Approved' });
     assert.equal(r.status, 403);
+  });
+});
+
+describe('service catalogue', () => {
+  it('creates a no-price service for future use without an order total', async () => {
+    const stamp = Date.now();
+    const created = await call('owner', 'POST', '/services', {
+      name: `Record-only service ${stamp}`,
+      category: 'Future use',
+      description: 'Saved for future enquiries',
+      basePrice: 0,
+      pricingEnabled: false,
+      status: 'Active',
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.data));
+    assert.equal(created.data.pricingEnabled, false);
+    assert.equal(created.data.basePrice, 0);
+  });
+
+  it('creates services with new categories and exposes them to orders', async () => {
+    const stamp = Date.now();
+    const category = `Custom Category ${stamp}`;
+    const created = await call('owner', 'POST', '/services', {
+      name: `Custom service ${stamp}`,
+      category,
+      description: 'Added from the service catalogue',
+      basePrice: 1250,
+      taxPercent: 0,
+      status: 'Active',
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.data));
+    assert.equal(created.data.category, category);
+
+    const duplicateCategory = await call('owner', 'POST', '/services', {
+      name: `Second custom service ${stamp}`,
+      category: category.toLowerCase(),
+      basePrice: 0,
+      pricingEnabled: false,
+      status: 'Active',
+    });
+    assert.equal(duplicateCategory.status, 201, JSON.stringify(duplicateCategory.data));
+    assert.equal(duplicateCategory.data.category, category, 'existing categories are reused regardless of letter case');
+    const employeeCatalogue = await call('rahul', 'GET', `/services?category=${encodeURIComponent(category)}&pageSize=500`);
+    assert.equal(employeeCatalogue.status, 200);
+    assert.ok(employeeCatalogue.data.items.some((service: any) => service.id === created.data.id));
+
+    const csv = await call('owner', 'GET', '/services/export');
+    assert.equal(csv.status, 200);
+    assert.match(csv.type, /text\/csv/);
+    const csvText = Buffer.from(csv.data).toString('utf8');
+    assert.match(csvText, /Service No,Service Name,Category,Description/);
+    assert.ok(csvText.includes(category));
+    assert.ok(csvText.includes(created.data.name));
+
+    const mobile = `5${String(stamp).slice(-9)}`;
+    const order = await call('owner', 'POST', '/orders', {
+      newCustomer: { name: `Catalogue customer ${stamp}`, mobile },
+      items: [{
+        serviceId: created.data.id,
+        serviceName: created.data.name,
+        category,
+        quantity: 1,
+        unitPrice: created.data.basePrice,
+      }],
+      orderDate: todayYMD(),
+    });
+    assert.equal(order.status, 201, JSON.stringify(order.data));
+    assert.equal(order.data.order.items[0].serviceId, created.data.id);
+    assert.equal(order.data.order.items[0].category, category);
+    const employeeSales = await call('rahul', 'GET', `/sales?category=${encodeURIComponent(category)}&pageSize=500`);
+    assert.ok(employeeSales.data.items.some((sale: any) => sale.orderId === order.data.order.id));
+    const employeeExport = await call('rahul', 'GET', `/sales/export?from=2000-01-01&category=${encodeURIComponent(category)}`);
+    assert.equal(employeeExport.status, 200);
+    assert.ok(Buffer.from(employeeExport.data).toString('utf8').includes(order.data.order.saleNo));
+
+    const blocked = await call('owner', 'DELETE', `/services/${created.data.id}`);
+    assert.equal(blocked.status, 400);
+    assert.match(blocked.data.error, /used by 1 order line/i);
+    assert.equal((await call('owner', 'PUT', `/services/${created.data.id}`, { ...created.data, status: 'Inactive' })).status, 200);
+  });
+
+  it('allows deletion of an unused service and restricts catalogue management', async () => {
+    const created = await call('owner', 'POST', '/services', {
+      name: `Unused service ${Date.now()}`,
+      category: 'One-off category',
+      basePrice: 50,
+      status: 'Active',
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.data));
+    assert.equal((await call('rahul', 'DELETE', `/services/${created.data.id}`)).status, 403);
+    assert.equal((await call('owner', 'DELETE', `/services/${created.data.id}`)).status, 200);
+    assert.equal((await call('owner', 'GET', `/services?pageSize=500&search=${encodeURIComponent(created.data.name)}`)).data.items.length, 0);
   });
 });
 

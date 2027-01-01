@@ -124,7 +124,7 @@ export default function ModuleForm() {
     const s = categoryServices.find((x: any) => x.id === sid);
     if (s && def) {
       const target = def.key === 'certificates' ? 'price' : def.amountFields[def.amountFields.length - 1];
-      setV((x) => ({ ...x, [target]: String(s.basePrice) }));
+    setV((x) => ({ ...x, [target]: s.pricingEnabled === false ? '' : String(s.basePrice ?? 0) }));
     }
   };
 
@@ -139,7 +139,7 @@ export default function ModuleForm() {
       const body = { ...v };
       for (const f of def!.fields) if (f.type === 'money' || f.type === 'number') body[f.name] = body[f.name] === '' ? 0 : Number(body[f.name]);
       if (editing) {
-        return api.put(`/modules/${moduleKey}/${id}`, { ...body, status: common.status, expectedDate: common.expectedDate, priority: common.priority, remarks: common.remarks, employeeId: can('orders.view_all') ? common.employeeId : undefined, reason: common.reason });
+        return api.put(`/modules/${moduleKey}/${id}`, { ...body, status: common.status, expectedDate: common.expectedDate, priority: common.priority, remarks: common.remarks, employeeId: can('orders.assign_all') ? common.employeeId : undefined, reason: common.reason });
       }
       return api.post(`/modules/${moduleKey}`, {
         ...body,
@@ -244,7 +244,7 @@ export default function ModuleForm() {
                   {PRIORITIES.map((s) => <option key={s}>{s}</option>)}
                 </Select>
               </Field>
-              {can('orders.view_all') && <Field label="Assigned employee"><EmployeeSelect value={common.employeeId} onChange={(val) => setCommon({ ...common, employeeId: val })} /></Field>}
+              {can('orders.assign_all') && <Field label="Assigned employee"><EmployeeSelect value={common.employeeId} onChange={(val) => setCommon({ ...common, employeeId: val })} /></Field>}
               <Field label="Remarks" className="sm:col-span-2"><Textarea value={common.remarks} onChange={(e) => setCommon({ ...common, remarks: e.target.value })} /></Field>
               {(amountChanged || cancelling) && (
                 <div className="sm:col-span-2">

@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { SERVICE_CATEGORIES, resolvePreset } from '@pbms/shared';
+import { resolvePreset } from '@pbms/shared';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { useListState } from '../lib/hooks';
+import { useListState, useServiceCategories } from '../lib/hooks';
 import { money } from '../lib/format';
 import { Card, ErrorBox, PageHeader, StatCard } from '../components/ui';
 import { DataTable } from '../components/DataTable';
@@ -14,6 +14,7 @@ export default function Performance() {
   const { can } = useAuth();
   const month = resolvePreset('this_month');
   const { params, set } = useListState({ from: month.from, to: month.to, sort: 'sales', dir: 'desc' });
+  const categories = useServiceCategories();
   const query = { from: params.from || '2000-01-01', to: params.to, category: params.category };
   const { data, isLoading, error } = useQuery({ queryKey: ['performance', query], queryFn: () => api.get('/dashboard/performance', query) });
   const all = can('performance.view_all');
@@ -34,7 +35,7 @@ export default function Performance() {
       <Card bodyClass="pb-1" className="mb-4">
         <FilterBar>
           <DateRangeFilter from={params.from ?? ''} to={params.to ?? ''} onChange={(r) => set(r)} />
-          <FilterSelect label="Service" value={params.category ?? ''} onChange={(v) => set({ category: v })} options={SERVICE_CATEGORIES} />
+          <FilterSelect label="Service" value={params.category ?? ''} onChange={(v) => set({ category: v })} options={categories} />
         </FilterBar>
       </Card>
       {error && <ErrorBox message={(error as Error).message} />}

@@ -1,9 +1,9 @@
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { addDays, SERVICE_CATEGORIES, TRANSACTION_TYPES, formatDateDisplay, todayYMD } from '@pbms/shared';
+import { addDays, TRANSACTION_TYPES, formatDateDisplay, todayYMD } from '@pbms/shared';
 import { api } from '../lib/api';
-import { useListState, useSettings } from '../lib/hooks';
+import { useListState, useServiceCategories, useSettings } from '../lib/hooks';
 import { money } from '../lib/format';
 import { Badge, Card, ErrorBox, Input, PageHeader, StatCard } from '../components/ui';
 import { DataTable } from '../components/DataTable';
@@ -14,6 +14,7 @@ export default function DailyReport() {
   const navigate = useNavigate();
   const { data: settings } = useSettings();
   const { params, set } = useListState({ date: todayYMD() });
+  const categories = useServiceCategories();
   const query = { date: params.date, employeeId: params.employeeId, category: params.category, paymentMode: params.paymentMode, type: params.type };
   const { data, isLoading, error } = useQuery({ queryKey: ['daily', query], queryFn: () => api.get('/reports/daily', query) });
   const s = data?.summary;
@@ -36,7 +37,7 @@ export default function DailyReport() {
             </div>
           </label>
           <EmployeeFilter value={params.employeeId ?? ''} onChange={(v) => set({ employeeId: v })} />
-          <FilterSelect label="Service" value={params.category ?? ''} onChange={(v) => set({ category: v })} options={SERVICE_CATEGORIES} />
+          <FilterSelect label="Service" value={params.category ?? ''} onChange={(v) => set({ category: v })} options={categories} />
           <FilterSelect label="Payment mode" value={params.paymentMode ?? ''} onChange={(v) => set({ paymentMode: v })} options={settings?.paymentModes ?? []} />
           <FilterSelect label="Transaction type" value={params.type ?? ''} onChange={(v) => set({ type: v })} options={TRANSACTION_TYPES} />
         </FilterBar>

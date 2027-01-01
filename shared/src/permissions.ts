@@ -12,10 +12,13 @@ export const PERMISSIONS = {
   'orders.view_all': 'View all orders, sales and publication records',
   'orders.create': 'Create orders and publication records',
   'orders.edit': 'Update orders and publication records',
+  'orders.edit_all': 'Edit any employee’s orders',
+  'orders.assign_all': 'Assign and reassign orders to other employees',
   'orders.edit_amount': 'Change order amounts (with reason)',
   'orders.delete': 'Delete orders (soft delete)',
   'payments.view_all': 'View all payments',
   'payments.create': 'Record payments and advances',
+  'sales.export': 'Export sales records',
   'payments.void': 'Void payments',
   'expenses.view_all': 'View all expenses',
   'expenses.create': 'Submit expenses',
@@ -56,7 +59,7 @@ export const SYSTEM_ROLES: Record<'super_admin' | 'manager' | 'employee', RoleDe
     permissions: [
       'dashboard.view', 'finance.view_all', 'employees.view', 'employees.manage_staff',
       'customers.view_all', 'customers.create', 'customers.edit',
-      'orders.view_all', 'orders.create', 'orders.edit', 'orders.edit_amount',
+      'orders.view_all', 'orders.create', 'orders.edit', 'orders.edit_all', 'orders.assign_all', 'orders.edit_amount',
       'payments.view_all', 'payments.create',
       'expenses.view_all', 'expenses.create', 'expenses.approve',
       'conferences.manage',
@@ -66,10 +69,10 @@ export const SYSTEM_ROLES: Record<'super_admin' | 'manager' | 'employee', RoleDe
   },
   employee: {
     name: 'Employee',
-    description: 'Handles own customers, orders, payments and expenses.',
+    description: 'Creates, views, and edits company-wide orders and sales.',
     permissions: [
       'dashboard.view', 'customers.create', 'customers.edit',
-      'orders.create', 'orders.edit', 'payments.create', 'expenses.create', 'colleges.view',
+      'orders.view_all', 'orders.create', 'orders.edit', 'orders.edit_all', 'payments.create', 'sales.export', 'expenses.create', 'colleges.view',
     ],
   },
 };
@@ -84,6 +87,9 @@ export type SystemRoleId = keyof typeof SYSTEM_ROLES;
 export const PERMISSION_MIGRATIONS: { version: number; grants: Partial<Record<SystemRoleId, Permission[]>> }[] = [
   { version: 2, grants: { manager: ['conferences.manage'] } },
   { version: 3, grants: { manager: ['employees.manage_staff'] } },
+  { version: 4, grants: { employee: ['orders.view_all', 'sales.export'] } },
+  { version: 5, grants: { manager: ['orders.edit_all'] } },
+  { version: 6, grants: { manager: ['orders.assign_all'], employee: ['orders.edit_all'] } },
 ];
 export const PERMISSIONS_VERSION = PERMISSION_MIGRATIONS.reduce((m, x) => Math.max(m, x.version), 1);
 export const SUPER_ADMIN_ROLE: SystemRoleId = 'super_admin';

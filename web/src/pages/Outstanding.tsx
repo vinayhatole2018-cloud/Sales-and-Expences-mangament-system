@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Download, Phone } from 'lucide-react';
-import { SERVICE_CATEGORIES } from '@pbms/shared';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { useList, useListState } from '../lib/hooks';
+import { useList, useListState, useServiceCategories } from '../lib/hooks';
 import { date, money } from '../lib/format';
 import { Button, Card, Input, PageHeader, Select, StatCard } from '../components/ui';
 import { DataTable, Pagination } from '../components/DataTable';
@@ -22,6 +21,7 @@ export default function Outstanding() {
   const navigate = useNavigate();
   const { can } = useAuth();
   const { params, set } = useListState({ page: '1', pageSize: '25', sort: 'balance', dir: 'desc' });
+  const categories = useServiceCategories();
   const { data, isLoading } = useList('outstanding', '/reports/pending-payments', params);
   const [pay, setPay] = useState<any>(null);
 
@@ -47,7 +47,7 @@ export default function Outstanding() {
         <FilterBar>
           <SearchBox value={params.search ?? ''} onChange={(v) => set({ search: v })} placeholder="Customer, mobile, order ID…" />
           <EmployeeFilter value={params.employeeId ?? ''} onChange={(v) => set({ employeeId: v })} />
-          <FilterSelect label="Service" value={params.category ?? ''} onChange={(v) => set({ category: v })} options={SERVICE_CATEGORIES} />
+          <FilterSelect label="Service" value={params.category ?? ''} onChange={(v) => set({ category: v })} options={categories} />
           <DateRangeFilter from={params.from ?? ''} to={params.to ?? ''} onChange={(r) => set(r)} />
           <label className="block">
             <span className="label">Min balance</span>

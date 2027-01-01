@@ -7,7 +7,6 @@ import {
   ORDER_STATUSES,
   PAYMENT_TYPES,
   PRIORITIES,
-  SERVICE_CATEGORIES,
   formatINR,
   round2,
   todayYMD,
@@ -47,6 +46,7 @@ export interface OrderItem {
   serviceName: string;
   category: string;
   description: string;
+  pricingEnabled: boolean;
   quantity: number;
   unitPrice: number;
   discount: number;
@@ -119,8 +119,9 @@ const zTaxPercent = z.coerce.number().min(0, 'Tax cannot be negative.').max(100,
 export const itemInput = z.object({
   serviceId: z.string().trim().max(128).optional().default(''),
   serviceName: zRequiredText('Service', 150),
-  category: z.enum(SERVICE_CATEGORIES, { errorMap: () => ({ message: 'Select a valid service category.' }) }),
+  category: zRequiredText('Category', 80),
   description: zOptionalText(300),
+  pricingEnabled: z.boolean().optional().default(true),
   quantity: zCount.refine((n) => n >= 1, 'Quantity must be at least 1.'),
   unitPrice: zMoney,
   discount: zMoney.optional().default(0),
@@ -194,6 +195,7 @@ export function priceItems(items: ItemInput[]) {
       serviceName: it.serviceName,
       category: it.category,
       description: it.description ?? '',
+      pricingEnabled: it.pricingEnabled,
       quantity: it.quantity,
       unitPrice: it.unitPrice,
       discount: it.discount,
@@ -238,6 +240,31 @@ function serviceSummary(items: OrderItem[]) {
   return items.map((i) => (i.quantity > 1 ? `${i.serviceName} ×${i.quantity}` : i.serviceName)).join(', ');
 }
 
+function itemQuantities(items: OrderItem[]) {
+  const quantities = new Map<string, number>();
+  for (const item of items) {
+    const key = item.serviceId || `${item.category.trim().toLocaleLowerCase()}:${item.serviceName.trim().toLocaleLowerCase()}`;
+    quantities.set(key, (quantities.get(key) ?? 0) + item.quantity);
+  }
+  return [...quantities].sort(([a], [b]) => a.localeCompare(b));
+}
+
+function isSameOrderItems(a: OrderItem[], b: OrderItem[]) {
+  return JSON.stringify(itemQuantities(a)) === JSON.stringify(itemQuantities(b));
+}
+
+function ownsOrder(ctx: Ctx, o: Pick<OrderDoc, 'employeeId' | 'createdBy'>) {
+  return o.employeeId === ctx.user.uid || o.createdBy === ctx.user.uid;
+}
+
+export function canEditOrder(ctx: Ctx, o: Pick<OrderDoc, 'employeeId' | 'createdBy'>) {
+  return can(ctx, 'orders.edit_all') || ownsOrder(ctx, o);
+}
+
+export function canRecordOrderPayment(ctx: Ctx, o: Pick<OrderDoc, 'employeeId' | 'createdBy'>) {
+  return can(ctx, 'payments.view_all') || ownsOrder(ctx, o);
+}
+
 // ---------------------------------------------------------------------------
 // Scope helpers
 // ---------------------------------------------------------------------------
@@ -252,7 +279,7 @@ export function assertViewOrder(ctx: Ctx, o: Pick<OrderDoc, 'employeeId' | 'crea
 
 async function resolveEmployee(ctx: Ctx, employeeId: string | undefined) {
   const id = employeeId || ctx.user.uid;
-  if (id !== ctx.user.uid && !can(ctx, 'orders.view_all')) throw forbidden('You can only assign orders to yourself.');
+  if (id !== ctx.user.uid && !can(ctx, 'orders.assign_all')) throw forbidden('You can only assign orders to yourself.');
   if (id === 'system') return { id, name: ctx.user.name };
   const u = await getUser(id);
   if (!u || u.deleted) throw badRequest('Selected employee does not exist.');
@@ -481,6 +508,20 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput, moduleP?: M
     if (isNewCustomer) assertCan(ctx, 'customers.create');
     if (advance) await assertTxnNumberUnique(tx, advance.txnNumber);
 
+    const orderDate = input.orderDate || todayYMD();
+    const possibleDuplicates = customer
+      ? (await tx.get(db.collection(COL.orders).where('customerId', '==', customer.id))).docs
+          .map((snap) => snap.data() as OrderDoc)
+          .filter(
+            (existing) =>
+              !existing.deleted &&
+              existing.status !== 'Cancelled' &&
+              existing.orderDate === orderDate &&
+              isSameOrderItems(existing.items ?? [], priced.items),
+          )
+          .map((existing) => ({ orderNo: existing.orderNo, employeeName: existing.employeeName }))
+      : [];
+
     const ids = await allocIds(tx, {
       order: 1,
       sale: 1,
@@ -490,7 +531,6 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput, moduleP?: M
     });
 
     // ---- build ----
-    const orderDate = input.orderDate || todayYMD();
     if (isNewCustomer) {
       const nc = input.newCustomer!;
       const ref = db.collection(COL.customers).doc();
@@ -722,7 +762,7 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput, moduleP?: M
       { excludeUid: ctx.user.uid },
     );
 
-    return { order, payment, moduleRecord, customer: c };
+    return { order, payment, moduleRecord, customer: c, possibleDuplicates };
   });
 }
 
@@ -780,6 +820,7 @@ export async function recordPayment(ctx: Ctx, input: PaymentInput) {
     const before = orderSnap.data() as OrderDoc;
     if (before.deleted) throw badRequest('This order has been deleted.');
     if (!canViewOrder(ctx, before) && !can(ctx, 'payments.view_all')) throw forbidden();
+    if (!canRecordOrderPayment(ctx, before)) throw forbidden('You can only record payments on your own orders.');
     await assertTxnNumberUnique(tx, input.txnNumber);
     const ids = await allocIds(tx, { payment: 1 });
 
@@ -927,6 +968,7 @@ export async function prepareOrderUpdate(
   if (before.deleted) throw badRequest('This order has been deleted.');
   assertCan(ctx, 'orders.edit');
   assertViewOrder(ctx, before);
+  if (!canEditOrder(ctx, before)) throw forbidden('You can only edit your own orders.');
 
   const now = nowIso();
   const after: OrderDoc = { ...before, updatedAt: now, updatedBy: ctx.user.uid };
@@ -938,7 +980,7 @@ export async function prepareOrderUpdate(
 
   let newEmployee: { id: string; name: string } | null = null;
   if (input.employeeId !== undefined && input.employeeId !== before.employeeId) {
-    if (!can(ctx, 'orders.view_all')) throw forbidden('Only managers can reassign orders.');
+    if (!can(ctx, 'orders.assign_all')) throw forbidden('Only managers can reassign orders.');
     newEmployee = await resolveEmployee(ctx, input.employeeId);
     after.employeeId = newEmployee.id;
     after.employeeName = newEmployee.name;

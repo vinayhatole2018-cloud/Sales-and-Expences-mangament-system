@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Download, Plus } from 'lucide-react';
-import { PAYMENT_TYPES, SERVICE_CATEGORIES } from '@pbms/shared';
+import { PAYMENT_TYPES } from '@pbms/shared';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { useDebounced, useList, useListState, useSettings } from '../lib/hooks';
+import { useDebounced, useList, useListState, useServiceCategories, useSettings } from '../lib/hooks';
 import { date, money } from '../lib/format';
 import { Badge, Button, Card, Checkbox, Input, Modal, PageHeader, StatCard } from '../components/ui';
 import { DataTable, Pagination } from '../components/DataTable';
@@ -51,6 +51,7 @@ export default function Payments() {
   const { can } = useAuth();
   const { data: settings } = useSettings();
   const { params, set } = useListState({ page: '1', pageSize: '25', sort: 'createdAt', dir: 'desc' });
+  const categories = useServiceCategories();
   const { data, isLoading } = useList('payments', '/payments', params);
   const [picking, setPicking] = useState(false);
   const [order, setOrder] = useState<PayableOrder | null>(null);
@@ -82,7 +83,7 @@ export default function Payments() {
           <DateRangeFilter from={params.from ?? ''} to={params.to ?? ''} onChange={(r) => set(r)} />
           <FilterSelect label="Mode" value={params.mode ?? ''} onChange={(v) => set({ mode: v })} options={settings?.paymentModes ?? []} />
           <FilterSelect label="Type" value={params.type ?? ''} onChange={(v) => set({ type: v })} options={PAYMENT_TYPES} />
-          <FilterSelect label="Service" value={params.category ?? ''} onChange={(v) => set({ category: v })} options={SERVICE_CATEGORIES} />
+          <FilterSelect label="Service" value={params.category ?? ''} onChange={(v) => set({ category: v })} options={categories} />
           <EmployeeFilter value={params.employeeId ?? ''} onChange={(v) => set({ employeeId: v })} />
           <div className="flex items-end pb-2">
             <Checkbox label="Show voided" checked={params.showVoided === 'true'} onChange={(v) => set({ showVoided: v ? 'true' : '' })} />

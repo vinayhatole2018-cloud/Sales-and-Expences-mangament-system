@@ -24,7 +24,7 @@ const DEFAULT_ATTACHMENT: Record<string, string> = {
 export default function ModuleDetail() {
   const { moduleKey = '', id = '' } = useParams();
   const def = getModule(moduleKey);
-  const { can } = useAuth();
+  const { can, profile } = useAuth();
   const confirm = useConfirm();
   const [tab, setTab] = useState<'payments' | 'files' | 'history'>('payments');
   const [pay, setPay] = useState(false);
@@ -37,6 +37,8 @@ export default function ModuleDetail() {
   if (isLoading) return <Spinner />;
   if (error) return <ErrorBox message={(error as Error).message} />;
   const { record: r, order, payments } = data;
+  const canEditThisRecord = can('orders.edit_all') || r.employeeId === profile?.id || r.createdBy === profile?.id;
+  const canPayThisRecord = can('payments.view_all') || r.employeeId === profile?.id || r.createdBy === profile?.id;
 
   function pickFields(rec: any) {
     return Object.fromEntries(def!.fields.map((f) => [f.name, rec[f.name]]));
@@ -53,11 +55,11 @@ export default function ModuleDetail() {
         subtitle={<span className="line-clamp-1">{r[def.titleField]}</span>}
         actions={
           <>
-            {!r.deleted && r.balance > 0 && can('payments.create') && <Button variant="success" icon={<Wallet className="size-4" />} onClick={() => setPay(true)}>Record payment</Button>}
-            {!r.deleted && next && can('orders.edit') && r.status !== 'Cancelled' && (
+            {!r.deleted && r.balance > 0 && can('payments.create') && canPayThisRecord && <Button variant="success" icon={<Wallet className="size-4" />} onClick={() => setPay(true)}>Record payment</Button>}
+            {!r.deleted && next && can('orders.edit') && canEditThisRecord && r.status !== 'Cancelled' && (
               <Button variant="secondary" loading={setStatus.isPending} onClick={() => setStatus.mutate(next)}>Move to “{next}”</Button>
             )}
-            {!r.deleted && can('orders.edit') && <LinkButton to={`/m/${moduleKey}/${id}/edit`} icon={<Pencil className="size-4" />}>Edit</LinkButton>}
+            {!r.deleted && can('orders.edit') && canEditThisRecord && <LinkButton to={`/m/${moduleKey}/${id}/edit`} icon={<Pencil className="size-4" />}>Edit</LinkButton>}
             {!r.deleted && can('orders.delete') && (
               <Button
                 variant="ghost"

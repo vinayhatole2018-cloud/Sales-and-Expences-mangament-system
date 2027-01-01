@@ -164,13 +164,15 @@ Registration counts, revenue and pending are calculated live from `conferences.c
 |---|---|
 | serviceNo | `SRV-2026-00001` |
 | name (+ `nameLower`, unique) | |
-| category | Research Paper, Conference, Book, PhD, Award, Certificate, Other |
+| category | Admin-managed text category (up to 80 characters); existing categories remain valid |
 | description | |
 | basePrice | default price loaded into new orders |
 | taxPercent | used when GST is enabled |
 | status | `Active` \| `Inactive` |
 
-Service performance (orders, revenue, collected) is calculated live from order items.
+Service performance (orders, revenue, collected) is calculated live from order items. Managers can add new categories in the service form; existing categories are reused case-insensitively. All employees and managers see custom category links in the Publications sidebar. A category link opens that category's sales list; recording a sale from there opens a new-order form prefiltered to that category. Staff can export the filtered sales as CSV, while managers can still export the complete service catalogue. Active catalogue entries are available on manual order lines and category filters. A service cannot be deleted while any order (including a deleted order) references it; deactivate it instead.
+
+Employees can view and edit orders and sales, create orders, and export company sales. Managers can also assign and reassign orders. Changing amounts still requires `orders.edit_amount`. When a customer already has a non-cancelled, non-deleted order with the same service items and quantities on the same date, creating another order succeeds but returns a possible-duplicate warning.
 
 ### `orders` — the centre of every transaction
 Also covers the spec's `order_items` table: items are embedded in the order, because they are always read and written together.

@@ -1,9 +1,9 @@
 import { useNavigate } from 'react-router-dom';
 import { Download, Plus } from 'lucide-react';
-import { ORDER_STATUSES, PAYMENT_STATUSES, PRIORITIES, SERVICE_CATEGORIES } from '@pbms/shared';
+import { ORDER_STATUSES, PAYMENT_STATUSES, PRIORITIES } from '@pbms/shared';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { useList, useListState } from '../lib/hooks';
+import { useList, useListState, useServiceCategories } from '../lib/hooks';
 import { date, money } from '../lib/format';
 import { Badge, Button, Card, Checkbox, LinkButton, PageHeader } from '../components/ui';
 import { DataTable, Pagination } from '../components/DataTable';
@@ -13,6 +13,7 @@ export default function Orders() {
   const navigate = useNavigate();
   const { can } = useAuth();
   const { params, set } = useListState({ page: '1', pageSize: '25', sort: 'createdAt', dir: 'desc' });
+  const categories = useServiceCategories();
   const { data, isLoading } = useList('orders', '/orders', params);
 
   return (
@@ -37,7 +38,7 @@ export default function Orders() {
           <DateRangeFilter from={params.from ?? ''} to={params.to ?? ''} onChange={(r) => set(r)} />
           <FilterSelect label="Order status" value={params.status ?? ''} onChange={(v) => set({ status: v })} options={ORDER_STATUSES} />
           <FilterSelect label="Payment" value={params.paymentStatus ?? ''} onChange={(v) => set({ paymentStatus: v })} options={PAYMENT_STATUSES} />
-          <FilterSelect label="Service" value={params.category ?? ''} onChange={(v) => set({ category: v })} options={SERVICE_CATEGORIES} />
+          <FilterSelect label="Service" value={params.category ?? ''} onChange={(v) => set({ category: v })} options={categories} />
           <FilterSelect label="Priority" value={params.priority ?? ''} onChange={(v) => set({ priority: v })} options={PRIORITIES} />
           <EmployeeFilter value={params.employeeId ?? ''} onChange={(v) => set({ employeeId: v })} />
           <div className="flex items-end gap-4 pb-2">

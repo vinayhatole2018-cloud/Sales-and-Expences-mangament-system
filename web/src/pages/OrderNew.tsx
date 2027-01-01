@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import { PRIORITIES, round2, todayYMD } from '@pbms/shared';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -15,7 +16,8 @@ export default function OrderNew() {
   const { can, profile } = useAuth();
   const { data: settings } = useSettings();
   const [customer, setCustomer] = useState<CustomerChoice>(sp.get('customerId') ? { customerId: sp.get('customerId')!, label: sp.get('label') ?? 'Selected customer' } : {});
-  const [items, setItems] = useState<ItemRow[]>([emptyItem()]);
+  const categoryFilter = sp.get('category') ?? '';
+  const [items, setItems] = useState<ItemRow[]>([emptyItem(categoryFilter || 'Other')]);
   const [orderDate, setOrderDate] = useState(todayYMD());
   const [expectedDate, setExpectedDate] = useState('');
   const [priority, setPriority] = useState('Normal');
@@ -40,7 +42,7 @@ export default function OrderNew() {
         employeeId,
         advance: adv > 0 ? { amount: adv, mode: mode || settings?.paymentModes[0], txnNumber: txn, date: orderDate } : undefined,
       }),
-    (r: any) => `Order ${r.order.orderNo} created.`,
+
   );
 
   return (
@@ -52,7 +54,7 @@ export default function OrderNew() {
             <CustomerPicker value={customer} onChange={setCustomer} />
           </Card>
           <Card title="2. Services">
-            <OrderItemsEditor items={items} onChange={setItems} showTax={settings?.gstEnabled} />
+            <OrderItemsEditor items={items} onChange={setItems} showTax={settings?.gstEnabled} categoryFilter={categoryFilter || undefined} />
             {!can('orders.edit_amount') && <p className="mt-2 text-xs text-slate-500">You can give up to {settings?.maxEmployeeDiscountPercent ?? 0}% discount. Larger discounts need manager approval.</p>}
           </Card>
           <Card title="3. Details">
@@ -64,7 +66,7 @@ export default function OrderNew() {
                   {PRIORITIES.map((p) => <option key={p}>{p}</option>)}
                 </Select>
               </Field>
-              {can('orders.view_all') && <Field label="Assign to"><EmployeeSelect value={employeeId} onChange={setEmployeeId} /></Field>}
+              {can('orders.assign_all') && <Field label="Assign to"><EmployeeSelect value={employeeId} onChange={setEmployeeId} /></Field>}
               <Field label="Notes" className="sm:col-span-2"><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
             </div>
           </Card>
@@ -94,7 +96,14 @@ export default function OrderNew() {
               <div className="flex justify-between"><dt className="text-slate-500">Advance</dt><dd className="tabular text-emerald-700">{money(adv)}</dd></div>
               <div className="flex justify-between border-t border-slate-100 pt-2"><dt className="font-medium">Balance</dt><dd className="text-lg font-semibold tabular text-amber-700">{money(Math.max(total - adv, 0))}</dd></div>
             </dl>
-            <Button className="mt-4 w-full" loading={save.isPending} disabled={adv > total || (!customer.customerId && !customer.newCustomer)} onClick={() => save.mutate(undefined, { onSuccess: (r: any) => navigate(`/orders/${r.order.id}`) })}>
+            <Button className="mt-4 w-full" loading={save.isPending} disabled={adv > total || (!customer.customerId && !customer.newCustomer)} onClick={() => save.mutate(undefined, { onSuccess: (r: any) => {
+              if (r.possibleDuplicates?.length) {
+                toast.error(`Order created; possible duplicate of ${r.possibleDuplicates.map((o: any) => o.orderNo).join(', ')}.`);
+              } else {
+                toast.success(`Order ${r.order.orderNo} created.`);
+              }
+              navigate(`/orders/${r.order.id}`);
+            } })}>
               Create order
             </Button>
           </Card>

@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { SERVICE_CATEGORIES, resolvePreset } from '@pbms/shared';
+import { resolvePreset } from '@pbms/shared';
 import { api } from '../lib/api';
-import { useListState, useSettings } from '../lib/hooks';
+import { useListState, useServiceCategories, useSettings } from '../lib/hooks';
 import { date, money } from '../lib/format';
 import { Badge, Card, ErrorBox, PageHeader, StatCard, Tabs } from '../components/ui';
 import { DataTable } from '../components/DataTable';
@@ -18,6 +18,7 @@ export default function RangeReport() {
   const month = resolvePreset('this_month');
   const { data: settings } = useSettings();
   const { params, set } = useListState({ from: month.from, to: month.to });
+  const categories = useServiceCategories();
   const [tab, setTab] = useState<keyof typeof TAB_REPORT>('orders');
   const query = { from: params.from || '2000-01-01', to: params.to, employeeId: params.employeeId, category: params.category, paymentMode: params.paymentMode };
   const { data, isLoading, error } = useQuery({ queryKey: ['range', query], queryFn: () => api.get('/reports/range', query) });
@@ -30,7 +31,7 @@ export default function RangeReport() {
         <FilterBar>
           <DateRangeFilter from={params.from ?? ''} to={params.to ?? ''} onChange={(r) => set(r)} />
           <EmployeeFilter value={params.employeeId ?? ''} onChange={(v) => set({ employeeId: v })} />
-          <FilterSelect label="Service" value={params.category ?? ''} onChange={(v) => set({ category: v })} options={SERVICE_CATEGORIES} />
+          <FilterSelect label="Service" value={params.category ?? ''} onChange={(v) => set({ category: v })} options={categories} />
           <FilterSelect label="Payment mode" value={params.paymentMode ?? ''} onChange={(v) => set({ paymentMode: v })} options={settings?.paymentModes ?? []} />
         </FilterBar>
       </Card>
